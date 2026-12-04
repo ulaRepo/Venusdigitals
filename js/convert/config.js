@@ -1,6 +1,6 @@
 (() => {
   // const API_BASE_URL = 'http://127.0.0.1:3000';
-    const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
+    const API_BASE_URL = 'https://veniusdigital-backend.onrender.com';
   window.API_BASE_URL = API_BASE_URL;
 
   function getStoredToken() {
@@ -69,18 +69,27 @@
       }
 
       if (status === 401) {
-        // Do not clear session or redirect if we just logged in and a transient request failed
+        // Skip only pure login failures; for everything else treat as dead session
         let justIn = false;
         try {
           const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
-          justIn = ts && (Date.now() - ts) < 60 * 1000;
+          justIn = ts && (Date.now() - ts) < 15 * 1000;
         } catch (_) {}
 
         if (!justIn) {
           try {
+            sessionStorage.removeItem('dg_just_logged_in');
             localStorage.removeItem('user');
             localStorage.removeItem('jwt_token');
             localStorage.removeItem('token');
+          } catch (_) {}
+          // Clear httpOnly jwt cookie on the server (fire-and-forget)
+          try {
+            const base = String(window.API_BASE_URL || '').replace(/\/$/, '');
+            if (base) {
+              fetch(base + '/auth/logout', { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
+              fetch(base + '/auth/logout', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
+            }
           } catch (_) {}
           if (!isPublicPageCfg()) {
             window.location.href = pageLoginPathFromConfig();

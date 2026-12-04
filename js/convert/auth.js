@@ -62,6 +62,34 @@ function isUnauthorizedError(error) {
   return !!(error && error.response && error.response.status === 401);
 }
 
+/** Wipe local session markers and ask server to clear httpOnly jwt + express session */
+async function hardForceLogout(options) {
+  options = options || {};
+  const redirect = options.redirect !== false;
+  try {
+    sessionStorage.removeItem('dg_just_logged_in');
+  } catch (_) {}
+  try {
+    localStorage.removeItem('user');
+    localStorage.removeItem('jwt_token');
+    localStorage.removeItem('token');
+  } catch (_) {}
+  try {
+    const client = (typeof api !== 'undefined' && api) || window.api;
+    if (client) {
+      await client.get('/auth/logout', { timeout: 8000 }).catch(function () {});
+      await client.post('/auth/logout', {}, { timeout: 8000 }).catch(function () {});
+    } else if (typeof fetch === 'function' && window.API_BASE_URL) {
+      const base = String(window.API_BASE_URL || '').replace(/\/$/, '');
+      await fetch(base + '/auth/logout', { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
+      await fetch(base + '/auth/logout', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
+    }
+  } catch (_) {}
+  if (redirect && isProtectedFrontendPath()) {
+    window.location.href = pageLoginPath();
+  }
+}
+
 function sleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
 }
@@ -90,9 +118,9 @@ async function fetchAuthMeWithRetry(options) {
     } catch (error) {
       lastError = error;
 
-      // Hard auth failure — do not keep retrying
+      // Hard auth failure — wipe local session + server cookies, do not keep retrying
       if (isUnauthorizedError(error)) {
-        localStorage.removeItem('user');
+        await hardForceLogout({ redirect: false });
         throw error;
       }
 
@@ -127,22 +155,23 @@ async function isLoggedIn() {
     await fetchAuthMeWithRetry();
     return true;
   } catch (error) {
+    // Definitive invalid/expired/cleared session — never soft-keep
+    if (isUnauthorizedError(error)) {
+      await hardForceLogout({ redirect: false });
+      return false;
+    }
     // Cookie or cached session + pure network failure → treat as still logged in
-    // so protectCurrentFrontendPage does not bounce the user to login.
+    // so protectCurrentFrontendPage does not bounce the user to login on weak network only.
     if (isNetworkOrTimeoutError(error) && (hasJwtCookie() || hasCachedUser() || justLoggedInRecently() || (typeof localStorage !== 'undefined' && (localStorage.getItem('jwt_token') || localStorage.getItem('token'))))) {
       console.warn('[auth] Network weak; keeping session from cookie/cache/login.');
       return true;
     }
-    if (isUnauthorizedError(error)) {
-      localStorage.removeItem('user');
-      return false;
-    }
     // Unknown error without cookie/cache → not logged in
     if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
-      localStorage.removeItem('user');
+      try { localStorage.removeItem('user'); } catch (_) {}
       return false;
     }
-    // Soft-keep session
+    // Soft-keep session (network / transient only)
     return true;
   }
 }
@@ -152,26 +181,16 @@ function getCurrentUser() {
 }
 
 async function logout() {
-  try { await api.get('/auth/logout'); } catch (_) {}
-  try {
-    localStorage.removeItem('user');
-    localStorage.removeItem('jwt_token');
-    localStorage.removeItem('token');
-    sessionStorage.removeItem('dg_just_logged_in');
-  } catch (_) {}
+  await hardForceLogout({ redirect: false });
   window.location.href = pageLoginPath();
 }
 
 async function requireAuthPage() {
   const ok = await isLoggedIn();
   if (!ok) {
-    // Only redirect when we are sure there is no valid session
-    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
-      window.location.href = pageLoginPath();
-      return false;
-    }
-    // Cookie still present — stay put
-    return true;
+    // isLoggedIn already wiped storage on 401. Do not stay on protected pages from stale cookie/cache.
+    window.location.href = pageLoginPath();
+    return false;
   }
   return true;
 }
@@ -186,7 +205,7 @@ async function requireAdmin() {
     return true;
   } catch (error) {
     if (isUnauthorizedError(error)) {
-      localStorage.removeItem('user');
+      await hardForceLogout({ redirect: false });
       window.location.href = '../login.html';
       return false;
     }
@@ -384,6 +403,12 @@ function bindLogoutControls() {
     await logout();
   });
 }
+
+try {
+  window.hardForceLogout = hardForceLogout;
+  window.logout = logout;
+  window.isLoggedIn = isLoggedIn;
+} catch (_) {}
 
 document.addEventListener('DOMContentLoaded', async () => {
   bindLogoutControls();

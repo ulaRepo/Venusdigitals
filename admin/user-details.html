@@ -701,8 +701,8 @@
                 <a href="#" @click.prevent="$dispatch('open-edituser'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Edit</a>
                 <a href="/admin/add-referral-253.html" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Add Referral</a>
                 <a href="#" @click.prevent="$dispatch('open-sendmailtooneusermodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Send Email</a>
-                <a href="#" @click.prevent="$dispatch('open-switchusermodal'); open = false" class="block px-4 py-2 text-sm text-success hover:bg-surface-alt transition-colors">Login as this user</a>
-                <a href="#" @click.prevent="$dispatch('open-deletemodal'); open = false" class="block px-4 py-2 text-sm text-danger hover:bg-surface-alt transition-colors">Delete User</a>
+                <a href="#" @click.prevent="$dispatch('open-switchusermodal'); open = false" class="block px-4 py-2 text-sm text-success hover:bg-surface-alt transition-colors">Login as Irmaperalta</a>
+                <a href="#" @click.prevent="$dispatch('open-deletemodal'); open = false" class="block px-4 py-2 text-sm text-danger hover:bg-surface-alt transition-colors">Delete Irmaperalta</a>
     </div>
 </div>
         </div>
@@ -1093,7 +1093,7 @@
     <div x-show="open" x-transition class="relative w-full max-w-lg bg-surface-card rounded-2xl shadow-xl overflow-hidden">
         
                     <div class="px-6 py-4 border-b border-border flex items-center justify-between">
-                <h3 class="text-lg font-semibold text-content">Credit/Debit user account.</h3>
+                <h3 class="text-lg font-semibold text-content">Credit/Debit Irmaperalta account.</h3>
                 <button @click="open = false" class="text-content-muted hover:text-content transition-colors">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
@@ -1755,7 +1755,7 @@
             </button>
         </div>
         <div class="px-6 py-5">
-            <p class="text-sm text-content-secondary mb-4">This will invalidate all active logins for this user. They will need to sign in again on every device.</p>
+            <p class="text-sm text-content-secondary mb-4">This will invalidate all active logins for this user and force them to sign in again on every device. Stale browser sessions will be rejected.</p>
             <a class="inline-flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary-hover rounded-lg px-4 py-2 text-sm font-medium transition-colors" href="/admin/dashboard/clear-user-sessions/" id="confirm-clear-sessions">Yes, clear sessions</a>
         </div>
     </div>
@@ -1778,7 +1778,7 @@
             </div>
                 
         <div class="px-6 py-5">
-            <p class="text-sm text-content-secondary mb-4">Are you sure you want to delete this user account? Everything associated with this account will be loss.</p>
+            <p class="text-sm text-content-secondary mb-4">Are you sure you want to delete Irmaperalta Account? Everything associated with this account will be loss.</p>
     <a class="inline-flex items-center gap-1.5 bg-danger text-content-inverse hover:bg-danger/80 rounded-lg px-4 py-2 text-sm font-medium transition-colors" href="/admin/dashboard/delsystemuser/" id="confirm-delete-user">Yes i'm sure</a>
         </div>
         

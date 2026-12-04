@@ -151,7 +151,7 @@ function friendlyLoginError(error) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-  // Soft redirect if we already have a session
+  // Only auto-enter app if /auth/me succeeds. Cleared/invalidated sessions must NOT bounce to dashboard.
   (async function softRedirectIfSession() {
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem('user') || 'null'); } catch (_) {}
@@ -159,11 +159,28 @@ document.addEventListener('DOMContentLoaded', function () {
     try { token = localStorage.getItem('jwt_token') || localStorage.getItem('token'); } catch (_) {}
     if (!(loginHasJwtCookie() || token || cached)) return;
     try {
-      showAlert('success', 'Session found. Opening your dashboard…');
-      var user = await confirmSessionOrContinue(cached);
-      goToApp(user || cached, null);
-    } catch (_) {
-      // invalid session — stay on login
+      var client = (typeof api !== 'undefined' && api) || window.api;
+      if (!client) return;
+      showAlert('success', 'Checking session…');
+      var response = await client.get('/auth/me', { timeout: LOGIN_TIMEOUT_MS });
+      if (response && response.data) {
+        localStorage.setItem('user', JSON.stringify(response.data));
+        showAlert('success', 'Session found. Opening your dashboard…');
+        goToApp(response.data, null);
+        return;
+      }
+      clearAuthSession();
+    } catch (err) {
+      // Invalid / cleared session — wipe local markers and stay on login
+      clearAuthSession();
+      try { sessionStorage.removeItem('dg_just_logged_in'); } catch (_) {}
+      try {
+        var base = String(window.API_BASE_URL || '').replace(/\/$/, '');
+        if (base) {
+          fetch(base + '/auth/logout', { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
+        }
+      } catch (_) {}
+      try { clearAlert(); } catch (_) {}
     }
   })();
 
