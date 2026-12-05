@@ -109,8 +109,8 @@ function clearAuthSession() {
 
 /**
  * POST /auth/login with retries on weak network.
- * Real 400/401 validation (wrong password, unknown user) fail immediately — those messages stay accurate.
- * "Unauthorized. Please login." is NOT a login-credential error; it comes from missing token on other routes.
+ * Auth is JWT-only (no express-session). Token is stored in localStorage + httpOnly cookie.
+ * Real 400/401 validation (wrong password, unknown user) fail immediately.
  */
 async function postLoginWithRetry(payload) {
   var client = (typeof api !== 'undefined' && api) || window.api;
@@ -146,7 +146,8 @@ async function postLoginWithRetry(payload) {
   throw lastError || new Error('Login failed');
 }
 
-async function confirmSessionOrContinue(userFromLogin) {
+async function confirmJwtOrContinue(userFromLogin) {
+  // Optional post-login JWT check via /auth/me (does not use express-session)
   var client = (typeof api !== 'undefined' && api) || window.api;
   if (!client) return userFromLogin;
 
@@ -211,39 +212,7 @@ function friendlyLoginError(error) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-  // Only auto-enter app if /auth/me succeeds. Cleared/invalidated sessions must NOT bounce to dashboard.
-  (async function softRedirectIfSession() {
-    var cached = null;
-    try { cached = JSON.parse(localStorage.getItem('user') || 'null'); } catch (_) {}
-    var token = null;
-    try { token = localStorage.getItem('jwt_token') || localStorage.getItem('token'); } catch (_) {}
-    if (!(loginHasJwtCookie() || token || cached)) return;
-    try {
-      var client = (typeof api !== 'undefined' && api) || window.api;
-      if (!client) return;
-      showAlert('success', 'Checking session…');
-      var response = await client.get('/auth/me', { timeout: LOGIN_TIMEOUT_MS });
-      if (response && response.data) {
-        localStorage.setItem('user', JSON.stringify(response.data));
-        showAlert('success', 'Session found. Opening your dashboard…');
-        goToApp(response.data, null);
-        return;
-      }
-      clearAuthSession();
-    } catch (err) {
-      // Invalid / cleared session — wipe local markers and stay on login
-      clearAuthSession();
-      try { sessionStorage.removeItem('dg_just_logged_in'); } catch (_) {}
-      try {
-        var base = String(window.API_BASE_URL || '').replace(/\/$/, '');
-        if (base) {
-          fetch(base + '/auth/logout', { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
-        }
-      } catch (_) {}
-      try { clearAlert(); } catch (_) {}
-    }
-  })();
-
+  // No auto-redirect from login page. User must submit the form; auth is JWT-only.
   var form = document.getElementById('loginForm') || document.querySelector('form');
   if (!form) return;
 
@@ -282,11 +251,11 @@ document.addEventListener('DOMContentLoaded', function () {
       var user = body.user || {};
       var token = body.token || '';
 
-      // Persist session BEFORE any follow-up authenticated calls (push, /me)
+      // Persist JWT BEFORE any follow-up authenticated calls (push, /me)
       storeAuthSession(user, token);
 
       try {
-        user = (await confirmSessionOrContinue(user)) || user;
+        user = (await confirmJwtOrContinue(user)) || user;
       } catch (confirmErr) {
         // Only abort if we have no token/cookie at all
         if (loginIsUnauthorized(confirmErr) && !token && !loginHasJwtCookie()) {
@@ -317,7 +286,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (tokenNow || loginHasJwtCookie()) {
         var cachedUser = null;
         try { cachedUser = JSON.parse(localStorage.getItem('user') || 'null'); } catch (_) {}
-        showAlert('success', 'Connected. Opening your dashboard…');
+        showAlert('success', 'Signed in. Opening your dashboard…');
         window.setTimeout(function () {
           goToApp(cachedUser, null);
         }, 400);

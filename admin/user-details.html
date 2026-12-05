@@ -696,7 +696,7 @@
                 <a href="#" @click.prevent="$dispatch('open-notify'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Notify User Dashboard</a>
                 <a href="#" @click.prevent="$dispatch('open-resetpswdmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Reset Password</a>
                 <a href="#" @click.prevent="$dispatch('open-clearacctmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Clear Account</a>
-                <a href="#" @click.prevent="$dispatch('open-clearsessionsmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Clear Sessions / Cookies</a>
+                <a href="#" @click.prevent="$dispatch('open-clearsessionsmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Clear Login Cookies</a>
                 <a href="#" @click.prevent="$dispatch('open-tradingmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Add Trading History</a>
                 <a href="#" @click.prevent="$dispatch('open-edituser'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Edit</a>
                 <a href="/admin/add-referral-253.html" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Add Referral</a>
@@ -1749,14 +1749,14 @@
     <div x-show="open" x-transition.opacity class="absolute inset-0 bg-surface-overlay/60" @click="open = false"></div>
     <div x-show="open" x-transition class="relative w-full max-w-lg bg-surface-card rounded-2xl shadow-xl overflow-hidden">
         <div class="px-6 py-4 border-b border-border flex items-center justify-between">
-            <h3 class="text-lg font-semibold text-content">Clear Sessions / Cookies</h3>
+            <h3 class="text-lg font-semibold text-content">Clear Login Cookies</h3>
             <button type="button" @click="open = false" class="text-content-muted hover:text-content transition-colors">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
         </div>
         <div class="px-6 py-5">
-            <p class="text-sm text-content-secondary mb-4">This will invalidate all active logins for this user and force them to sign in again on every device. Stale browser sessions will be rejected.</p>
-            <a class="inline-flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary-hover rounded-lg px-4 py-2 text-sm font-medium transition-colors" href="/admin/dashboard/clear-user-sessions/" id="confirm-clear-sessions">Yes, clear sessions</a>
+            <p class="text-sm text-content-secondary mb-4">This will invalidate this user’s JWT login cookies/tokens on every device. They must sign in again.</p>
+            <a class="inline-flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary-hover rounded-lg px-4 py-2 text-sm font-medium transition-colors" href="/admin/dashboard/clear-user-sessions/" id="confirm-clear-sessions">Yes, clear cookies</a>
         </div>
     </div>
 </div>

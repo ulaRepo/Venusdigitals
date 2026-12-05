@@ -1,6 +1,6 @@
 (() => {
   // const API_BASE_URL = 'http://127.0.0.1:3000';
-    const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
+  const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
   window.API_BASE_URL = API_BASE_URL;
 
   function getStoredToken() {
@@ -14,14 +14,14 @@
   window.api = axios.create({
     baseURL: API_BASE_URL,
     withCredentials: true,
-    timeout: 25000,
+    timeout: 30000,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json'
     }
   });
 
-  // Always send Bearer token when cookie is missing (cross-origin / SameSite issues)
+  // Always attach JWT Bearer (auth is JWT-only; cookie may not be sent cross-site)
   window.api.interceptors.request.use((config) => {
     const token = getStoredToken();
     if (token) {
@@ -52,13 +52,22 @@
     }
   }
 
+  function isAuthMeRequest(error) {
+    try {
+      const url = String((error.config && error.config.url) || '');
+      return /\/auth\/me\b/.test(url);
+    } catch (_) {
+      return false;
+    }
+  }
+
   window.api.interceptors.response.use(
     (response) => response,
     (error) => {
       const status = error && error.response && error.response.status;
       const noResponse = !error || !error.response;
 
-      // Network / timeout — never force logout
+      // Network / timeout — never force logout or redirect (JWT stays; page stays)
       if (noResponse) {
         return Promise.reject(error);
       }
@@ -68,8 +77,8 @@
         return Promise.reject(error);
       }
 
+      // Only definitive 401 means JWT is invalid/expired
       if (status === 401) {
-        // Skip only pure login failures; for everything else treat as dead session
         let justIn = false;
         try {
           const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
@@ -83,7 +92,6 @@
             localStorage.removeItem('jwt_token');
             localStorage.removeItem('token');
           } catch (_) {}
-          // Clear httpOnly jwt cookie on the server (fire-and-forget)
           try {
             const base = String(window.API_BASE_URL || '').replace(/\/$/, '');
             if (base) {

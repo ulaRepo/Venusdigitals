@@ -661,7 +661,7 @@
           e.stopPropagation();
           if (
             !confirm(
-              `Clear all active sessions/cookies for ${name}? They will need to log in again.`
+              `Clear login cookies/tokens for ${name}? They will need to log in again.`
             )
           ) {
             return;
@@ -676,15 +676,15 @@
             );
             const dd = await rr.json().catch(() => ({}));
             if (rr.ok) {
-              toast(dd.message || 'User sessions cleared successfully');
+              toast(dd.message || 'User login cookies cleared successfully');
             } else {
-              toast(dd.message || 'Could not clear sessions', false);
+              toast(dd.message || 'Could not clear login cookies', false);
             }
           } catch (err) {
             const msg =
               (err && err.responseData && err.responseData.message) ||
               (err && err.message) ||
-              'Could not clear sessions';
+              'Could not clear login cookies';
             toast(msg, false);
           }
         };
