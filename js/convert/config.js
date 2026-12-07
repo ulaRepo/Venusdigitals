@@ -1,6 +1,6 @@
 (() => {
-  // const API_BASE_URL = 'http://127.0.0.1:3000';
-  const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
+  const API_BASE_URL = 'http://127.0.0.1:3000';
+    // const API_BASE_URL = 'https://veniusdigital-backend.onrender.com';
   window.API_BASE_URL = API_BASE_URL;
 
   function getStoredToken() {
@@ -14,14 +14,14 @@
   window.api = axios.create({
     baseURL: API_BASE_URL,
     withCredentials: true,
-    timeout: 30000,
+    timeout: 25000,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json'
     }
   });
 
-  // Always attach JWT Bearer (auth is JWT-only; cookie may not be sent cross-site)
+  // Always send Bearer token when cookie is missing (cross-origin / SameSite issues)
   window.api.interceptors.request.use((config) => {
     const token = getStoredToken();
     if (token) {
@@ -52,22 +52,13 @@
     }
   }
 
-  function isAuthMeRequest(error) {
-    try {
-      const url = String((error.config && error.config.url) || '');
-      return /\/auth\/me\b/.test(url);
-    } catch (_) {
-      return false;
-    }
-  }
-
   window.api.interceptors.response.use(
     (response) => response,
     (error) => {
       const status = error && error.response && error.response.status;
       const noResponse = !error || !error.response;
 
-      // Network / timeout — never force logout or redirect (JWT stays; page stays)
+      // Network / timeout — never force logout
       if (noResponse) {
         return Promise.reject(error);
       }
@@ -77,27 +68,19 @@
         return Promise.reject(error);
       }
 
-      // Only definitive 401 means JWT is invalid/expired
       if (status === 401) {
+        // Do not clear session or redirect if we just logged in and a transient request failed
         let justIn = false;
         try {
           const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
-          justIn = ts && (Date.now() - ts) < 15 * 1000;
+          justIn = ts && (Date.now() - ts) < 60 * 1000;
         } catch (_) {}
 
         if (!justIn) {
           try {
-            sessionStorage.removeItem('dg_just_logged_in');
             localStorage.removeItem('user');
             localStorage.removeItem('jwt_token');
             localStorage.removeItem('token');
-          } catch (_) {}
-          try {
-            const base = String(window.API_BASE_URL || '').replace(/\/$/, '');
-            if (base) {
-              fetch(base + '/auth/logout', { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
-              fetch(base + '/auth/logout', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
-            }
           } catch (_) {}
           if (!isPublicPageCfg()) {
             window.location.href = pageLoginPathFromConfig();

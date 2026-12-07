@@ -1,12 +1,10 @@
 // digital-grownt\frontend\js\convert\login.js
 // Login with network retries + Bearer token so "Unauthorized. Please login." does not appear after a valid login
 
-// Login can wait longer than other API calls (hosted backends may cold-start).
-// Retries are only for true transport failures / 5xx — not for wrong password.
-var LOGIN_MAX_ATTEMPTS = 5;
-var LOGIN_BASE_DELAY_MS = 1500;
-var LOGIN_MAX_DELAY_MS = 5000;
-var LOGIN_TIMEOUT_MS = 60000;
+var LOGIN_MAX_ATTEMPTS = 8;
+var LOGIN_BASE_DELAY_MS = 2000;
+var LOGIN_MAX_DELAY_MS = 8000;
+var LOGIN_TIMEOUT_MS = 25000;
 
 function loginSleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
@@ -20,61 +18,13 @@ function loginHasJwtCookie() {
   }
 }
 
-function loginIsTimeoutError(error) {
-  if (!error) return false;
-  var code = String(error.code || '');
-  if (code === 'ECONNABORTED' || code === 'ETIMEDOUT' || code === 'ERR_CANCELED') return true;
-  var msg = String(error.message || '').toLowerCase();
-  if (msg.indexOf('timeout') >= 0 || msg.indexOf('timed out') >= 0) return true;
-  return false;
-}
-
 function loginIsNetworkError(error) {
-  // Only true transport / connectivity failures — NOT every missing response.
-  if (!error) return false;
-  if (loginIsTimeoutError(error)) return false;
-  var code = String(error.code || '');
-  if (code === 'ERR_NETWORK' || code === 'ERR_INTERNET_DISCONNECTED' || code === 'ENOTFOUND' || code === 'ECONNREFUSED') return true;
-  // Axios/browser: no HTTP response and not a timeout → often offline / DNS / blocked
-  if (!error.response) {
-    var msg = String(error.message || '').toLowerCase();
-    if (msg.indexOf('network') >= 0 || msg.indexOf('failed to fetch') >= 0 || msg.indexOf('load failed') >= 0) return true;
-    // CORS or opaque failures still have no response; treat as unreachable server (retryable)
-    if (msg.indexOf('cors') >= 0) return true;
-    // Unknown no-response: retryable, but do not label as "your network is slow"
-    return false;
-  }
-  return false;
-}
-
-function loginIsRetryableServerError(error) {
-  var status = error && error.response && error.response.status;
-  return status === 502 || status === 503 || status === 504 || status === 429 || (status >= 500 && status <= 599);
-}
-
-function loginRetryMessage(error, attempt, maxAttempts) {
-  var n = attempt + '/' + maxAttempts;
-  if (loginIsTimeoutError(error)) {
-    return 'Server is taking longer than usual. Retrying sign-in (' + n + ')…';
-  }
-  if (loginIsRetryableServerError(error)) {
-    return 'Server is temporarily unavailable. Retrying sign-in (' + n + ')…';
-  }
-  if (loginIsNetworkError(error)) {
-    return 'Cannot reach the server. Retrying sign-in (' + n + ')…';
-  }
-  return 'Sign-in is taking longer than usual. Retrying (' + n + ')…';
-}
-
-function loginIsRetryableError(error) {
-  if (!error) return false;
-  // Never retry credential / validation errors
-  if (error.response && error.response.status >= 400 && error.response.status < 500) return false;
-  if (loginIsTimeoutError(error)) return true;
-  if (loginIsNetworkError(error)) return true;
-  if (loginIsRetryableServerError(error)) return true;
-  // No response at all (rare) — allow a limited retry without blaming the user's network
+  if (!error) return true;
   if (!error.response) return true;
+  var code = error.code || '';
+  if (code === 'ECONNABORTED' || code === 'ERR_NETWORK' || code === 'ETIMEDOUT') return true;
+  var msg = String(error.message || '').toLowerCase();
+  if (msg.indexOf('network') >= 0 || msg.indexOf('timeout') >= 0 || msg.indexOf('failed to fetch') >= 0) return true;
   return false;
 }
 
@@ -109,8 +59,8 @@ function clearAuthSession() {
 
 /**
  * POST /auth/login with retries on weak network.
- * Auth is JWT-only (no express-session). Token is stored in localStorage + httpOnly cookie.
- * Real 400/401 validation (wrong password, unknown user) fail immediately.
+ * Real 400/401 validation (wrong password, unknown user) fail immediately — those messages stay accurate.
+ * "Unauthorized. Please login." is NOT a login-credential error; it comes from missing token on other routes.
  */
 async function postLoginWithRetry(payload) {
   var client = (typeof api !== 'undefined' && api) || window.api;
@@ -124,22 +74,21 @@ async function postLoginWithRetry(payload) {
     } catch (error) {
       lastError = error;
 
-      // Wrong credentials / validation — fail immediately (do not retry, do not show network message)
+      // Wrong credentials / validation — do not retry
       if (error.response && error.response.status >= 400 && error.response.status < 500) {
         throw error;
       }
 
-      if (!loginIsRetryableError(error)) {
+      if (!loginIsNetworkError(error) && !(error.response && error.response.status >= 500)) {
         throw error;
       }
 
       if (attempt >= LOGIN_MAX_ATTEMPTS) break;
 
-      var delay = Math.min(LOGIN_BASE_DELAY_MS * Math.pow(1.35, attempt - 1), LOGIN_MAX_DELAY_MS);
-      delay = Math.round(delay + Math.random() * 250);
-      console.warn('[login] attempt ' + attempt + '/' + LOGIN_MAX_ATTEMPTS + ' failed; retrying in ' + delay + 'ms…', error && (error.code || error.message));
-      // Accurate status text — do NOT claim the user's network is slow unless it really is
-      showAlert('error', loginRetryMessage(error, attempt, LOGIN_MAX_ATTEMPTS));
+      var delay = Math.min(LOGIN_BASE_DELAY_MS * Math.pow(1.4, attempt - 1), LOGIN_MAX_DELAY_MS);
+      delay = Math.round(delay + Math.random() * 400);
+      console.warn('[login] attempt ' + attempt + '/' + LOGIN_MAX_ATTEMPTS + ' failed; retrying in ' + delay + 'ms…');
+      showAlert('error', 'Network is slow. Retrying login (' + attempt + '/' + LOGIN_MAX_ATTEMPTS + ')…');
       await loginSleep(delay);
     }
   }
@@ -147,7 +96,6 @@ async function postLoginWithRetry(payload) {
 }
 
 async function confirmJwtOrContinue(userFromLogin) {
-  // Optional post-login JWT check via /auth/me (does not use express-session)
   var client = (typeof api !== 'undefined' && api) || window.api;
   if (!client) return userFromLogin;
 
@@ -199,20 +147,12 @@ function friendlyLoginError(error) {
   if (/unauthorized\.?\s*please login/i.test(String(msg))) {
     return 'Could not complete sign-in. Please try again.';
   }
-  if (loginIsTimeoutError(error)) {
-    return 'The server took too long to respond. Please try again in a moment.';
-  }
-  if (loginIsRetryableServerError(error)) {
-    return 'Server is temporarily unavailable. Please try again shortly.';
-  }
-  if (loginIsNetworkError(error)) {
-    return 'Cannot reach the server. Check your connection and try again.';
-  }
   return String(msg);
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-  // No auto-redirect from login page. User must submit the form; auth is JWT-only.
+  // Auth is JWT-only. No auto-redirect from login page; user must submit the form.
+
   var form = document.getElementById('loginForm') || document.querySelector('form');
   if (!form) return;
 
@@ -286,7 +226,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (tokenNow || loginHasJwtCookie()) {
         var cachedUser = null;
         try { cachedUser = JSON.parse(localStorage.getItem('user') || 'null'); } catch (_) {}
-        showAlert('success', 'Signed in. Opening your dashboard…');
+        showAlert('success', 'Connected. Opening your dashboard…');
         window.setTimeout(function () {
           goToApp(cachedUser, null);
         }, 400);

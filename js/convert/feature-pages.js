@@ -295,17 +295,10 @@
       }
       return u;
     }catch(e){
-      // Only leave the app on definitive JWT failure — never on slow network
-      if(e.response&&e.response.status===401){
+      if((e.response&&e.response.status===401)||String(e.message||'').includes('Authentication')){
         location.href='/login.html';
-        return null;
       }
       console.warn('loadProfile failed',e);
-      try{
-        if(typeof showNetworkStayToast==='function'){
-          showNetworkStayToast('Some content could not load. You are still signed in — reload when your connection improves.');
-        }
-      }catch(_){}
       return null;
     }
   }

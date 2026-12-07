@@ -1,6 +1,6 @@
 (() => {
-  if (window.__DIGITAL_FIGTOP_USER_DETAILS_RUNNING__) return;
-  window.__DIGITAL_FIGTOP_USER_DETAILS_RUNNING__ = true;
+  if (window.__DIGITAL_GROWNT_USER_DETAILS_RUNNING__) return;
+  window.__DIGITAL_GROWNT_USER_DETAILS_RUNNING__ = true;
 
   const API = String(window.API_BASE_URL || '').replace(/\/$/, '');
   const id = new URLSearchParams(location.search).get('id');
@@ -534,14 +534,48 @@
 
           const dd = await rr.json().catch(() => ({}));
 
-          if (rr.ok && dd.redirect) {
-            location.href = dd.redirect;
+          if (rr.ok && (dd.redirect || dd.token || dd.user)) {
+            // Replace admin JWT in localStorage with the impersonated user's JWT
+            try {
+              if (dd.token) {
+                localStorage.setItem('jwt_token', dd.token);
+                localStorage.setItem('token', dd.token);
+              }
+              if (dd.user) {
+                localStorage.setItem('user', JSON.stringify(dd.user));
+              }
+              sessionStorage.setItem('dg_just_logged_in', String(Date.now()));
+            } catch (_) {}
+            location.href = dd.redirect || '/user/dashboard.html';
           } else {
             toast(
               dd.message ||
                 'Could not login as user',
               false
             );
+          }
+        };
+      }
+
+      if (
+        href.includes('/admin/dashboard/clear-user-cookies/') ||
+        href.includes('/admin/dashboard/clear-user-sessions/') ||
+        a.id === 'confirm-clear-cookies'
+      ) {
+        a.onclick = async e => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!confirm(`Clear login cookies/tokens for ${name}? They will need to log in again.`)) return;
+          try {
+            const rr = await api(`/admin/dashboard/clear-user-cookies/${encodeURIComponent(id)}`, {
+              method: 'POST',
+              headers: { Accept: 'application/json' }
+            });
+            const dd = await rr.json().catch(() => ({}));
+            if (rr.ok) toast(dd.message || 'User login cookies cleared successfully');
+            else toast(dd.message || 'Could not clear login cookies', false);
+          } catch (err) {
+            toast((err && err.responseData && err.responseData.message) || err.message || 'Could not clear login cookies', false);
           }
         };
       }
@@ -596,11 +630,10 @@
       if (
         href.includes(
           '/admin/dashboard/delsystemuser/'
-        ) || a.id === 'confirm-delete-user'
+        )
       ) {
         a.onclick = async e => {
           e.preventDefault();
-          e.stopPropagation();
 
           if (
             !confirm(
@@ -610,82 +643,35 @@
             return;
           }
 
-          try {
-            const rr = await api(
-              `/admin/dashboard/delsystemuser/${encodeURIComponent(id)}`,
-              {
-                headers: {
-                  Accept: 'application/json'
-                }
+          const rr = await api(
+            `/admin/dashboard/delsystemuser/${id}`,
+            {
+              headers: {
+                Accept: 'application/json'
               }
+            }
+          );
+
+          const dd = await rr.json().catch(() => ({}));
+
+          if (rr.ok) {
+            toast(
+              dd.message ||
+                'User Account and all associated records deleted successfully!'
             );
 
-            const dd = await rr.json().catch(() => ({}));
-
-            if (rr.ok) {
-              toast(
-                dd.message ||
-                  'User Account and all associated records deleted successfully!'
-              );
-
-              setTimeout(
-                () =>
-                  (location.href =
-                    '/admin/manageusers.html'),
-                700
-              );
-            } else {
-              toast(
-                dd.message ||
-                  'Could not delete user',
-                false
-              );
-            }
-          } catch (err) {
-            const msg =
-              (err && err.responseData && err.responseData.message) ||
-              (err && err.message) ||
-              'Could not delete user';
-            toast(msg, false);
-          }
-        };
-      }
-
-      if (
-        href.includes(
-          '/admin/dashboard/clear-user-sessions/'
-        ) || a.id === 'confirm-clear-sessions'
-      ) {
-        a.onclick = async e => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (
-            !confirm(
-              `Clear login cookies/tokens for ${name}? They will need to log in again.`
-            )
-          ) {
-            return;
-          }
-          try {
-            const rr = await api(
-              `/admin/dashboard/clear-user-sessions/${encodeURIComponent(id)}`,
-              {
-                method: 'POST',
-                headers: { Accept: 'application/json' }
-              }
+            setTimeout(
+              () =>
+                (location.href =
+                  '/admin/manageusers.html'),
+              700
             );
-            const dd = await rr.json().catch(() => ({}));
-            if (rr.ok) {
-              toast(dd.message || 'User login cookies cleared successfully');
-            } else {
-              toast(dd.message || 'Could not clear login cookies', false);
-            }
-          } catch (err) {
-            const msg =
-              (err && err.responseData && err.responseData.message) ||
-              (err && err.message) ||
-              'Could not clear login cookies';
-            toast(msg, false);
+          } else {
+            toast(
+              dd.message ||
+                'Could not delete user',
+              false
+            );
           }
         };
       }
@@ -772,10 +758,7 @@
           toast(data.message || 'Updated successfully');
           setTimeout(() => location.reload(), 750);
         } catch (error) {
-          const msg = (error && error.responseData && error.responseData.message)
-            || (error && error.message)
-            || 'Update failed';
-          toast(msg, false);
+          toast(error.message || 'Update failed', false);
         } finally {
           if (submit) { submit.disabled = false; submit.innerHTML = original || 'Submit'; }
         }

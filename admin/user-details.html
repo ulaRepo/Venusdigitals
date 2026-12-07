@@ -696,7 +696,7 @@
                 <a href="#" @click.prevent="$dispatch('open-notify'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Notify User Dashboard</a>
                 <a href="#" @click.prevent="$dispatch('open-resetpswdmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Reset Password</a>
                 <a href="#" @click.prevent="$dispatch('open-clearacctmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Clear Account</a>
-                <a href="#" @click.prevent="$dispatch('open-clearsessionsmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Clear Login Cookies</a>
+                <a href="#" @click.prevent="$dispatch('open-clearcookiesmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Clear Login Cookies</a>
                 <a href="#" @click.prevent="$dispatch('open-tradingmodal'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Add Trading History</a>
                 <a href="#" @click.prevent="$dispatch('open-edituser'); open = false" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Edit</a>
                 <a href="/admin/add-referral-253.html" class="block px-4 py-2 text-sm text-content hover:bg-surface-alt transition-colors">Add Referral</a>
@@ -1134,7 +1134,7 @@
                 <option value="Credit">Credit</option>
                 <option value="Debit">Debit</option>
             </select>
-            <p class="text-xs text-content-muted mt-1">NOTE: Account Balance can be debited. The Deposit option is credit-only.</p>
+            <p class="text-xs text-content-muted mt-1">NOTE: You cannot debit deposit</p>
         </div>
 
         <input type="hidden" name="user_id" value="253">
@@ -1743,7 +1743,7 @@
 
 
 <div x-data="{ open: false }"
-     @open-clearsessionsmodal.window="open = true"
+     @open-clearcookiesmodal.window="open = true"
      x-show="open" x-cloak
      class="fixed inset-0 z-[60] flex items-center justify-center p-4" style="display:none">
     <div x-show="open" x-transition.opacity class="absolute inset-0 bg-surface-overlay/60" @click="open = false"></div>
@@ -1755,8 +1755,8 @@
             </button>
         </div>
         <div class="px-6 py-5">
-            <p class="text-sm text-content-secondary mb-4">This will invalidate this user’s JWT login cookies/tokens on every device. They must sign in again.</p>
-            <a class="inline-flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary-hover rounded-lg px-4 py-2 text-sm font-medium transition-colors" href="/admin/dashboard/clear-user-sessions/" id="confirm-clear-sessions">Yes, clear cookies</a>
+            <p class="text-sm text-content-secondary mb-4">This invalidates this user’s JWT login cookies/tokens on every device. They must sign in again.</p>
+            <a class="inline-flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary-hover rounded-lg px-4 py-2 text-sm font-medium transition-colors" href="/admin/dashboard/clear-user-cookies/" id="confirm-clear-cookies">Yes, clear cookies</a>
         </div>
     </div>
 </div>

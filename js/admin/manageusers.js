@@ -77,17 +77,7 @@
     try {
       const r = await api('/auth/me');
 
-      if (!r.ok) {
-        // Network / non-401: keep admin on page if JWT present
-        if (r.status === 401) {
-          location.href = '/login.html';
-          return false;
-        }
-        const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-        if (token) return true;
-        location.href = '/login.html';
-        return false;
-      }
+      if (!r.ok) throw new Error('auth');
 
       const u = await r.json();
 
@@ -97,15 +87,7 @@
       }
 
       return true;
-    } catch (err) {
-      const status = err && err.response && err.response.status;
-      if (status === 401) {
-        location.href = '/login.html';
-        return false;
-      }
-      // Slow network — stay if JWT is present
-      const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-      if (token) return true;
+    } catch (_) {
       location.href = '/login.html';
       return false;
     }
@@ -501,17 +483,7 @@
     try {
       const r = await api('/auth/me');
 
-      if (!r.ok) {
-        // Network / non-401: keep admin on page if JWT present
-        if (r.status === 401) {
-          location.href = '/login.html';
-          return false;
-        }
-        const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-        if (token) return true;
-        location.href = '/login.html';
-        return false;
-      }
+      if (!r.ok) throw new Error('auth');
 
       const u = await r.json();
 
@@ -521,15 +493,7 @@
       }
 
       return true;
-    } catch (err) {
-      const status = err && err.response && err.response.status;
-      if (status === 401) {
-        location.href = '/login.html';
-        return false;
-      }
-      // Slow network — stay if JWT is present
-      const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-      if (token) return true;
+    } catch (_) {
       location.href = '/login.html';
       return false;
     }
