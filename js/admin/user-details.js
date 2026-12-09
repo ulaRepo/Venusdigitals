@@ -537,14 +537,19 @@
           if (rr.ok && (dd.redirect || dd.token || dd.user)) {
             // Replace admin JWT in localStorage with the impersonated user's JWT
             try {
+              var now = String(Date.now());
               if (dd.token) {
                 localStorage.setItem('jwt_token', dd.token);
                 localStorage.setItem('token', dd.token);
+                sessionStorage.setItem('jwt_token', dd.token);
+                sessionStorage.setItem('token', dd.token);
               }
               if (dd.user) {
                 localStorage.setItem('user', JSON.stringify(dd.user));
+                sessionStorage.setItem('user', JSON.stringify(dd.user));
               }
-              sessionStorage.setItem('dg_just_logged_in', String(Date.now()));
+              localStorage.setItem('dg_auth_ts', now);
+              sessionStorage.setItem('dg_just_logged_in', now);
             } catch (_) {}
             location.href = dd.redirect || '/user/dashboard.html';
           } else {

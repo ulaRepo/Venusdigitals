@@ -39,13 +39,23 @@ function loginDestinationForUser(user) {
 }
 
 function storeAuthSession(user, token) {
+  // Persist JWT in both localStorage and sessionStorage for iOS Safari reliability
+  var now = String(Date.now());
   try {
     if (user) localStorage.setItem('user', JSON.stringify(user));
     if (token) {
       localStorage.setItem('jwt_token', token);
       localStorage.setItem('token', token);
     }
-    sessionStorage.setItem('dg_just_logged_in', String(Date.now()));
+    localStorage.setItem('dg_auth_ts', now);
+  } catch (_) {}
+  try {
+    if (user) sessionStorage.setItem('user', JSON.stringify(user));
+    if (token) {
+      sessionStorage.setItem('jwt_token', token);
+      sessionStorage.setItem('token', token);
+    }
+    sessionStorage.setItem('dg_just_logged_in', now);
   } catch (_) {}
 }
 
@@ -54,6 +64,13 @@ function clearAuthSession() {
     localStorage.removeItem('user');
     localStorage.removeItem('jwt_token');
     localStorage.removeItem('token');
+    localStorage.removeItem('dg_auth_ts');
+  } catch (_) {}
+  try {
+    sessionStorage.removeItem('user');
+    sessionStorage.removeItem('jwt_token');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('dg_just_logged_in');
   } catch (_) {}
 }
 
@@ -125,19 +142,24 @@ async function confirmJwtOrContinue(userFromLogin) {
 }
 
 function goToApp(user, redirectFromServer) {
-  var dest = redirectFromServer || loginDestinationForUser(user);
-  // Prefer relative paths so live-server routing stays correct
-  if (dest && /^https?:\/\//i.test(dest)) {
-    try {
-      var u = new URL(dest);
-      if (u.pathname.indexOf('/admin/') >= 0) dest = './admin/manageusers.html';
-      else if (u.pathname.indexOf('/user/') >= 0) dest = './user/dashboard.html';
-    } catch (_) {}
-  }
+  // Always stay on the same origin with relative paths so iOS keeps localStorage/sessionStorage
+  var dest = loginDestinationForUser(user);
   try {
-    sessionStorage.setItem('dg_just_logged_in', String(Date.now()));
+    if (redirectFromServer && typeof redirectFromServer === 'string') {
+      var r = String(redirectFromServer);
+      if (r.indexOf('/admin/') >= 0) dest = './admin/manageusers.html';
+      else if (r.indexOf('/user/') >= 0) dest = './user/dashboard.html';
+    }
   } catch (_) {}
-  window.location.href = dest;
+  try {
+    var now = String(Date.now());
+    localStorage.setItem('dg_auth_ts', now);
+    sessionStorage.setItem('dg_just_logged_in', now);
+  } catch (_) {}
+  // Small delay helps iOS flush storage before navigation
+  window.setTimeout(function () {
+    window.location.replace(dest);
+  }, 50);
 }
 
 function friendlyLoginError(error) {
@@ -214,11 +236,16 @@ document.addEventListener('DOMContentLoaded', function () {
         console.warn('[login] push setup skipped:', pushErr && pushErr.message);
       }
 
+      if (!token) {
+        // Should not happen; login must return JWT for iOS (cookie may be blocked)
+        throw new Error('Login succeeded but no token was returned');
+      }
+
       showAlert('success', body.message || 'Login successful');
 
       window.setTimeout(function () {
         goToApp(user, body.redirect);
-      }, 400);
+      }, 500);
     } catch (error) {
       // If token/cookie exists despite an error (secondary request failed), still enter app
       var tokenNow = null;
