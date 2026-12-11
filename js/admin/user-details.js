@@ -405,6 +405,39 @@
         };
       }
 
+
+      // Make / Demote admin (isAdmin flag)
+      if (a.id === 'toggle-admin-action' || (text.includes('make') && text.includes('admin')) || text.startsWith('demote')) {
+        const isAdminNow = !!(u.isAdmin || String(u.role || '').toUpperCase() === 'ADMIN');
+        const username = u.username || u.email || 'user';
+        a.id = 'toggle-admin-action';
+        a.textContent = isAdminNow ? `Demote ${username}` : `Make ${username} admin`;
+        a.href = '#toggle-admin';
+        a.onclick = async (e) => {
+          e.preventDefault();
+          const confirmMsg = isAdminNow
+            ? `Demote ${username} back to a normal user?`
+            : `Make ${username} an admin? They will enter the admin dashboard on login.`;
+          if (!window.confirm(confirmMsg)) return;
+          try {
+            const rr = await api(`/admin/dashboard/toggle-admin/${encodeURIComponent(id)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}'
+            });
+            const dd = await rr.json().catch(() => ({}));
+            if (!rr.ok || dd.success === false) {
+              toast(dd.message || 'Could not update admin access', false);
+              return;
+            }
+            toast(dd.message || 'Updated');
+            setTimeout(() => location.reload(), 700);
+          } catch (err) {
+            toast(err.message || 'Update failed', false);
+          }
+        };
+      }
+
       if (
         text.includes('turn off trade') ||
         text.includes('turn on trade')
@@ -537,19 +570,14 @@
           if (rr.ok && (dd.redirect || dd.token || dd.user)) {
             // Replace admin JWT in localStorage with the impersonated user's JWT
             try {
-              var now = String(Date.now());
               if (dd.token) {
                 localStorage.setItem('jwt_token', dd.token);
                 localStorage.setItem('token', dd.token);
-                sessionStorage.setItem('jwt_token', dd.token);
-                sessionStorage.setItem('token', dd.token);
               }
               if (dd.user) {
                 localStorage.setItem('user', JSON.stringify(dd.user));
-                sessionStorage.setItem('user', JSON.stringify(dd.user));
               }
-              localStorage.setItem('dg_auth_ts', now);
-              sessionStorage.setItem('dg_just_logged_in', now);
+              sessionStorage.setItem('dg_just_logged_in', String(Date.now()));
             } catch (_) {}
             location.href = dd.redirect || '/user/dashboard.html';
           } else {
@@ -779,12 +807,12 @@
           ? getCurrentUser()
           : null;
 
-        if (!me || me.role !== 'ADMIN') {
+        if (!me || !(me.isAdmin || String(me.role||'').toUpperCase()==='ADMIN')) {
           const verified = await isLoggedIn();
           const current = typeof getCurrentUser === 'function'
             ? getCurrentUser()
             : null;
-          if (!verified || !current || current.role !== 'ADMIN') {
+          if (!verified || !current || !(current.isAdmin || String(current.role||'').toUpperCase()==='ADMIN')) {
             location.href = '/login.html';
             return;
           }

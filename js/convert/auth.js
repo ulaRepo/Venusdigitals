@@ -19,7 +19,6 @@ function pageLoginPath() {
  *  Note: if cookie is httpOnly it may not appear here; we still treat localStorage user +
  *  network errors as "keep on page" and only hard-redirect on definitive 401. */
 function hasJwtCookie() {
-  // httpOnly jwt is never visible here — kept for compatibility only
   try {
     const raw = document.cookie || '';
     return /(?:^|;\s*)jwt=/.test(raw);
@@ -28,41 +27,19 @@ function hasJwtCookie() {
   }
 }
 
-function getStoredJwt() {
-  try {
-    var t = localStorage.getItem('jwt_token') || localStorage.getItem('token') || '';
-    if (t) return t;
-  } catch (_) {}
-  try {
-    var t2 = sessionStorage.getItem('jwt_token') || sessionStorage.getItem('token') || '';
-    if (t2) return t2;
-  } catch (_) {}
-  return '';
-}
-
 function hasCachedUser() {
   try {
-    const u = JSON.parse(localStorage.getItem('user') || sessionStorage.getItem('user') || 'null');
+    const u = JSON.parse(localStorage.getItem('user') || 'null');
     return !!(u && (u._id || u.id || u.email));
   } catch (_) {
     return false;
   }
 }
 
-function hasAuthToken() {
-  if (getStoredJwt()) return true;
-  if (hasCachedUser()) return true;
-  try {
-    const ts = Number(localStorage.getItem('dg_auth_ts') || sessionStorage.getItem('dg_just_logged_in') || 0);
-    if (ts && (Date.now() - ts) < 120 * 1000) return true;
-  } catch (_) {}
-  return false;
-}
-
 /** True for ~3 minutes after a successful login redirect */
 function justLoggedInRecently() {
   try {
-    const ts = Number(localStorage.getItem('dg_auth_ts') || sessionStorage.getItem('dg_just_logged_in') || 0);
+    const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
     if (!ts) return false;
     return (Date.now() - ts) < 3 * 60 * 1000;
   } catch (_) {
@@ -150,33 +127,23 @@ async function isLoggedIn() {
     await fetchAuthMeWithRetry();
     return true;
   } catch (error) {
-    // Network failure with stored JWT → stay on page (iOS cookie may be blocked; Bearer should retry)
-    if (isNetworkOrTimeoutError(error) && (hasAuthToken() || hasJwtCookie() || justLoggedInRecently())) {
-      console.warn('[auth] Network weak; keeping JWT from storage.');
+    // Cookie or cached session + pure network failure → treat as still logged in
+    // so protectCurrentFrontendPage does not bounce the user to login.
+    if (isNetworkOrTimeoutError(error) && (hasJwtCookie() || hasCachedUser() || justLoggedInRecently() || (typeof localStorage !== 'undefined' && (localStorage.getItem('jwt_token') || localStorage.getItem('token'))))) {
+      console.warn('[auth] Network weak; keeping session from cookie/cache/login.');
       return true;
     }
     if (isUnauthorizedError(error)) {
-      // Fresh login race on iOS: token just written, /auth/me failed once — keep token briefly
-      if (justLoggedInRecently() && getStoredJwt()) {
-        console.warn('[auth] Transient 401 right after login; keeping JWT and staying.');
-        return true;
-      }
-      try {
-        localStorage.removeItem('user');
-        localStorage.removeItem('jwt_token');
-        localStorage.removeItem('token');
-        localStorage.removeItem('dg_auth_ts');
-        sessionStorage.removeItem('jwt_token');
-        sessionStorage.removeItem('token');
-        sessionStorage.removeItem('dg_just_logged_in');
-      } catch (_) {}
+      localStorage.removeItem('user');
       return false;
     }
-    if (hasAuthToken() || hasJwtCookie() || justLoggedInRecently()) {
-      return true;
+    // Unknown error without cookie/cache → not logged in
+    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+      localStorage.removeItem('user');
+      return false;
     }
-    try { localStorage.removeItem('user'); } catch (_) {}
-    return false;
+    // Soft-keep session
+    return true;
   }
 }
 
@@ -197,46 +164,66 @@ async function logout() {
 
 async function requireAuthPage() {
   const ok = await isLoggedIn();
-  if (ok) return true;
-  // Last resort: stored JWT means user just logged in or has a token (iOS may block cookies)
-  if (getStoredJwt() || justLoggedInRecently() || hasCachedUser()) {
+  if (!ok) {
+    // Only redirect when we are sure there is no valid session
+    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+      window.location.href = pageLoginPath();
+      return false;
+    }
+    // Cookie still present — stay put
     return true;
   }
-  window.location.href = pageLoginPath();
-  return false;
+  return true;
 }
 
 async function requireAdmin() {
   try {
     const user = await fetchAuthMeWithRetry();
-    if (!user || user.role !== 'ADMIN') {
-      window.location.href = '../index.html';
+    if (!user) {
+      // Only bounce when we are sure there is no session
+      if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+        window.location.href = pageLoginPath();
+        return false;
+      }
+      // Cookie/token still present right after login — stay on page
+      return true;
+    }
+    const isAdmin = !!(user.isAdmin || String(user.role || '').toUpperCase() === 'ADMIN');
+    if (!isAdmin) {
+      // Logged in but not admin — send to user dashboard, never login bounce
+      window.location.href = pathIncludesAdmin() ? '../user/dashboard.html' : './user/dashboard.html';
       return false;
     }
+    try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
     return true;
   } catch (error) {
     if (isUnauthorizedError(error)) {
-      localStorage.removeItem('user');
-      window.location.href = '../login.html';
-      return false;
+      // Real 401 — clear and go login only if no recent login / no token
+      if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+        try { localStorage.removeItem('user'); localStorage.removeItem('jwt_token'); localStorage.removeItem('token'); } catch (_) {}
+        window.location.href = pageLoginPath();
+        return false;
+      }
+      // Just logged in; token may still be propagating — stay
+      return true;
     }
-    // Weak network: if we already know they are admin from cache, keep them
+    // Network errors: never bounce a successful session
     if (isNetworkOrTimeoutError(error) || (error.response && error.response.status >= 500)) {
       const cached = getCurrentUser();
-      if (cached && cached.role === 'ADMIN') {
-        console.warn('[auth] Network weak; keeping admin session from cache.');
-        return true;
-      }
-      if (hasJwtCookie() || hasCachedUser()) {
-        // Don't kick admin off the page; allow shell to load, data can retry later
+      if (cached || hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) {
         console.warn('[auth] Network weak on admin guard; staying on page.');
         return true;
       }
     }
-    localStorage.removeItem('user');
-    window.location.href = '../login.html';
+    // Last resort: still prefer stay if any session signal exists
+    if (hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) return true;
+    window.location.href = pageLoginPath();
     return false;
   }
+}
+
+function pathIncludesAdmin() {
+  try { return (window.location.pathname || '').includes('/admin/'); } catch (_) { return false; }
 }
 
 function isProtectedFrontendPath() {
@@ -279,11 +266,8 @@ async function protectCurrentFrontendPage() {
     showAuthWaitOverlay(false);
   }
 
-  if (allowed || (typeof hasAuthToken === 'function' ? hasAuthToken() : false) || getStoredJwt()) {
-    document.documentElement.style.visibility = 'visible';
-    return true;
-  }
-  return false;
+  if (allowed) document.documentElement.style.visibility = 'visible';
+  return allowed;
 }
 
 function pushSupported() {
@@ -417,13 +401,6 @@ function bindLogoutControls() {
     await logout();
   });
 }
-
-try {
-  window.hasAuthToken = hasAuthToken;
-  window.getStoredJwt = getStoredJwt;
-  window.isLoggedIn = isLoggedIn;
-  window.requireAuthPage = requireAuthPage;
-} catch (_) {}
 
 document.addEventListener('DOMContentLoaded', async () => {
   bindLogoutControls();

@@ -40,15 +40,23 @@
       : d.toLocaleDateString();
   };
 
-  const api = (path, options = {}) =>
-    fetch(`${API}${path}`, {
+  const api = (path, options = {}) => {
+    const headers = {
+      Accept: 'application/json',
+      ...(options.headers || {})
+    };
+    try {
+      const tok = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+      if (tok && !headers.Authorization && !headers.authorization) {
+        headers.Authorization = 'Bearer ' + tok;
+      }
+    } catch (_) {}
+    return fetch(`${API}${path}`, {
       credentials: 'include',
       ...options,
-      headers: {
-        Accept: 'application/json',
-        ...(options.headers || {})
-      }
+      headers
     });
+  };
 
   function toast(message, ok = true) {
     const box = document.createElement('div');
@@ -75,19 +83,32 @@
 
   async function guard() {
     try {
-      const r = await api('/auth/me');
+      const headers = {};
+      try {
+        const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+        if (t) headers.Authorization = 'Bearer ' + t;
+      } catch (_) {}
+      const r = await api('/auth/me', { headers });
 
-      if (!r.ok) throw new Error('auth');
-
-      const u = await r.json();
-
-      if (u.role !== 'ADMIN') {
+      if (!r.ok) {
+        // Do not bounce if we just logged in / still have a token
+        const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+        if (hasTok) return true;
         location.href = '/login.html';
         return false;
       }
 
+      const u = await r.json();
+      const isAdmin = !!(u.isAdmin || String(u.role || '').toUpperCase() === 'ADMIN');
+      if (!isAdmin) {
+        location.href = '/user/dashboard.html';
+        return false;
+      }
+      try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
       return true;
     } catch (_) {
+      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+      if (hasTok) return true;
       location.href = '/login.html';
       return false;
     }
@@ -217,6 +238,9 @@
         </tr>
       `;
   }
+
+  
+
 
   function bind() {
     const search =
@@ -392,7 +416,7 @@
     async () => {
       if (await guard()) {
         bind();
-        bindPagination();
+            bindPagination();
         normalizeAdminNavigation();
 
         loadUsers().catch(e =>
@@ -446,15 +470,23 @@
       : d.toLocaleDateString();
   };
 
-  const api = (path, options = {}) =>
-    fetch(`${API}${path}`, {
+  const api = (path, options = {}) => {
+    const headers = {
+      Accept: 'application/json',
+      ...(options.headers || {})
+    };
+    try {
+      const tok = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+      if (tok && !headers.Authorization && !headers.authorization) {
+        headers.Authorization = 'Bearer ' + tok;
+      }
+    } catch (_) {}
+    return fetch(`${API}${path}`, {
       credentials: 'include',
       ...options,
-      headers: {
-        Accept: 'application/json',
-        ...(options.headers || {})
-      }
+      headers
     });
+  };
 
   function toast(message, ok = true) {
     const box = document.createElement('div');
@@ -481,19 +513,32 @@
 
   async function guard() {
     try {
-      const r = await api('/auth/me');
+      const headers = {};
+      try {
+        const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+        if (t) headers.Authorization = 'Bearer ' + t;
+      } catch (_) {}
+      const r = await api('/auth/me', { headers });
 
-      if (!r.ok) throw new Error('auth');
-
-      const u = await r.json();
-
-      if (u.role !== 'ADMIN') {
+      if (!r.ok) {
+        // Do not bounce if we just logged in / still have a token
+        const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+        if (hasTok) return true;
         location.href = '/login.html';
         return false;
       }
 
+      const u = await r.json();
+      const isAdmin = !!(u.isAdmin || String(u.role || '').toUpperCase() === 'ADMIN');
+      if (!isAdmin) {
+        location.href = '/user/dashboard.html';
+        return false;
+      }
+      try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
       return true;
     } catch (_) {
+      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+      if (hasTok) return true;
       location.href = '/login.html';
       return false;
     }
