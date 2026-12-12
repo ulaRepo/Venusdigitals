@@ -82,14 +82,14 @@
   }
 
   async function guard() {
-    // Project-2 style: if a token exists, stay on the page (critical for iOS Safari).
+    // Same as user dashboard: any valid session stays. No roles.
     try {
       const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
       if (hasTok) {
         try {
           const headers = {};
-          const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-          if (t) headers.Authorization = 'Bearer ' + t;
+          const tok = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+          if (tok) headers.Authorization = 'Bearer ' + tok;
           const r = await api('/auth/me', { headers });
           if (r.ok) {
             const u = await r.json();
@@ -512,14 +512,14 @@
   }
 
   async function guard() {
-    // Project-2 style: if a token exists, stay on the page (critical for iOS Safari).
+    // Same as user dashboard: any valid session stays. No roles.
     try {
       const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
       if (hasTok) {
         try {
           const headers = {};
-          const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-          if (t) headers.Authorization = 'Bearer ' + t;
+          const tok = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+          if (tok) headers.Authorization = 'Bearer ' + tok;
           const r = await api('/auth/me', { headers });
           if (r.ok) {
             const u = await r.json();

@@ -41,8 +41,7 @@ function justLoggedInRecently() {
   try {
     const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
     return !!(ts && (Date.now() - ts) < 5 * 60 * 1000);
-  } catch (_) { return false; }
-} catch (_) {
+  } catch (_) {
     return false;
   }
 }
@@ -151,16 +150,68 @@ function getCurrentUser() {
   try { return JSON.parse(localStorage.getItem('user')); } catch (_) { return null; }
 }
 
-async function logout() {
-  try { await api.get('/auth/logout'); } catch (_) {}
+function clearClientSession() {
   try {
     localStorage.removeItem('user');
     localStorage.removeItem('jwt_token');
     localStorage.removeItem('token');
+    localStorage.removeItem('authToken');
     sessionStorage.removeItem('dg_just_logged_in');
+    sessionStorage.clear();
   } catch (_) {}
-  window.location.href = pageLoginPath();
 }
+
+function goToLoginAfterLogout() {
+  var dest = './login.html';
+  try {
+    dest = pageLoginPath();
+  } catch (_) {}
+  // Absolute-ish fallbacks so we never stay on the same dashboard page
+  try {
+    var path = window.location.pathname || '';
+    if (path.indexOf('/admin/') >= 0) dest = '../login.html';
+    else if (path.indexOf('/user/') >= 0) dest = '../login.html';
+  } catch (_) {}
+  try {
+    window.location.replace(dest);
+  } catch (_) {
+    window.location.href = dest;
+  }
+}
+
+/**
+ * Logout must never "sit" on the dashboard.
+ * Clear storage immediately, fire-and-forget server cookie clear, then hard navigate.
+ * Do not await a slow network call before leaving the page (that looked like a broken button on mobile).
+ */
+async function logout() {
+  clearClientSession();
+
+  // Fire-and-forget cookie clear (do not block navigation)
+  try {
+    var base = '';
+    try { base = String(window.API_BASE_URL || '').replace(/\/$/, ''); } catch (_) {}
+    var url = (base || '') + '/auth/logout';
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      try { navigator.sendBeacon(url); } catch (_) {}
+    }
+    var client = (typeof api !== 'undefined' && api) || window.api;
+    if (client && typeof client.post === 'function') {
+      try { client.post('/auth/logout').catch(function () {}); } catch (_) {}
+    } else if (client && typeof client.get === 'function') {
+      try { client.get('/auth/logout').catch(function () {}); } catch (_) {}
+    } else {
+      try {
+        fetch(url, { method: 'POST', credentials: 'include', keepalive: true }).catch(function () {});
+      } catch (_) {}
+    }
+  } catch (_) {}
+
+  goToLoginAfterLogout();
+}
+
+window.logout = logout;
+window.clearClientSession = clearClientSession;
 
 async function requireAuthPage() {
   const ok = await isLoggedIn();
@@ -177,35 +228,8 @@ async function requireAuthPage() {
 }
 
 async function requireAdmin() {
-  // Project-2 style: any authenticated session may stay on admin pages.
-  // iOS Safari often drops cookies across ports — trust localStorage token.
-  try {
-    const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-    if (hasTok || hasJwtCookie() || justLoggedInRecently() || hasCachedUser()) {
-      // Refresh profile in background; never bounce on failure
-      try {
-        const user = await fetchAuthMeWithRetry();
-        if (user) {
-          try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
-        }
-      } catch (_) {}
-      return true;
-    }
-    const user = await fetchAuthMeWithRetry();
-    if (user) {
-      try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
-      return true;
-    }
-    window.location.href = pageLoginPath();
-    return false;
-  } catch (error) {
-    if (hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) return true;
-    try {
-      if (localStorage.getItem('jwt_token') || localStorage.getItem('token')) return true;
-    } catch (_) {}
-    window.location.href = pageLoginPath();
-    return false;
-  }
+  // Same session rules as user pages — token/cookie only, no roles.
+  return requireAuthPage();
 }
 
 function pathIncludesAdmin() {
@@ -374,18 +398,44 @@ async function initializePushForCurrentPage() {
 
 
 function bindLogoutControls() {
-  document.addEventListener('submit', async (event) => {
-    const form = event.target.closest('form[data-auth-logout], form[action*="/logout"], form[action="logout"]');
+  if (window.__dg_logout_bound) return;
+  window.__dg_logout_bound = true;
+
+  function isLogoutTarget(el) {
+    if (!el || !el.closest) return null;
+    var hit =
+      el.closest('form[data-auth-logout], form[action*="/logout"], form[action="logout"]') ||
+      el.closest('[data-auth-logout]') ||
+      el.closest('a[href*="/logout"]') ||
+      el.closest('button.sb-logout, .sb-logout, [data-logout], #logout-btn, #admin-sidebar-logout-form, a.sb-logout');
+    if (hit) return hit;
+    // Fallback: sidebar / menu items whose visible text is Logout / Log out
+    var node = el.closest('a, button, [role="button"], .sb-cell, div.cursor-pointer');
+    if (!node) return null;
+    var text = (node.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (text === 'logout' || text === 'log out' || text === 'sign out' || text === 'signout') {
+      return node;
+    }
+    return null;
+  }
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target && event.target.closest
+      ? event.target.closest('form[data-auth-logout], form[action*="/logout"], form[action="logout"]')
+      : null;
     if (!form) return;
     event.preventDefault();
-    await logout();
-  });
-  document.addEventListener('click', async (event) => {
-    const control = event.target.closest('[data-auth-logout], a[href*="/logout"]');
+    event.stopPropagation();
+    logout();
+  }, true);
+
+  document.addEventListener('click', function (event) {
+    var control = isLogoutTarget(event.target);
     if (!control) return;
     event.preventDefault();
-    await logout();
-  });
+    event.stopPropagation();
+    logout();
+  }, true);
 }
 
 document.addEventListener('DOMContentLoaded', async () => {

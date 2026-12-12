@@ -33,18 +33,12 @@ function loginIsUnauthorized(error) {
 }
 
 function loginDestinationForUser(user) {
-  // Project-2 style: normal login always goes to user dashboard
   return './admin/manageusers.html';
 }
 
 function storeAuthSession(user, token) {
   try {
-    if (user) {
-      // Admin login path — mark session as admin-capable for client guards (iOS)
-      user.isAdmin = true;
-      if (!user.role) user.role = 'ADMIN';
-      localStorage.setItem('user', JSON.stringify(user));
-    }
+    if (user) localStorage.setItem('user', JSON.stringify(user));
     if (token) {
       localStorage.setItem('jwt_token', token);
       localStorage.setItem('token', token);
