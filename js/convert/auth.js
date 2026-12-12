@@ -18,6 +18,14 @@ function pageLoginPath() {
 /** True when browser still has the httpOnly-visible jwt cookie name in document.cookie
  *  Note: if cookie is httpOnly it may not appear here; we still treat localStorage user +
  *  network errors as "keep on page" and only hard-redirect on definitive 401. */
+function hasStoredToken() {
+  try {
+    return !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+  } catch (_) {
+    return false;
+  }
+}
+
 function hasJwtCookie() {
   try {
     const raw = document.cookie || '';
@@ -126,22 +134,24 @@ async function isLoggedIn() {
     await fetchAuthMeWithRetry();
     return true;
   } catch (error) {
-    // Cookie or cached session + pure network failure → treat as still logged in
-    // so protectCurrentFrontendPage does not bounce the user to login.
-    if (isNetworkOrTimeoutError(error) && (hasJwtCookie() || hasCachedUser() || justLoggedInRecently() || (typeof localStorage !== 'undefined' && (localStorage.getItem('jwt_token') || localStorage.getItem('token'))))) {
-      console.warn('[auth] Network weak; keeping session from cookie/cache/login.');
+    // Network weak: keep session if any client signal exists (same as user dashboard)
+    if (isNetworkOrTimeoutError(error) && (hasJwtCookie() || hasCachedUser() || justLoggedInRecently() || hasStoredToken())) {
+      console.warn('[auth] Network weak; keeping session from cookie/cache/token/login.');
       return true;
     }
     if (isUnauthorizedError(error)) {
-      localStorage.removeItem('user');
+      // iOS: cookie often missing; right after login Bearer may lag one request.
+      // If we still hold a token from this login, do NOT treat as logged out.
+      if (justLoggedInRecently() || hasStoredToken()) {
+        console.warn('[auth] /auth/me unauthorized but client token present; keeping session.');
+        return true;
+      }
+      try { localStorage.removeItem('user'); } catch (_) {}
       return false;
     }
-    // Unknown error without cookie/cache → not logged in
-    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
-      localStorage.removeItem('user');
+    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently() || hasStoredToken())) {
       return false;
     }
-    // Soft-keep session
     return true;
   }
 }
@@ -216,19 +226,18 @@ window.clearClientSession = clearClientSession;
 async function requireAuthPage() {
   const ok = await isLoggedIn();
   if (!ok) {
-    // Only redirect when we are sure there is no valid session
-    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+    // Same rule for /user and /admin: only leave if no client session signal at all
+    if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently() || hasStoredToken())) {
       window.location.href = pageLoginPath();
       return false;
     }
-    // Cookie still present — stay put
     return true;
   }
   return true;
 }
 
 async function requireAdmin() {
-  // Same session rules as user pages — token/cookie only, no roles.
+  // Identical to user dashboard session gate
   return requireAuthPage();
 }
 

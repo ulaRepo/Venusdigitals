@@ -1,6 +1,6 @@
 (() => {
-  // const API_BASE_URL = 'http://127.0.0.1:3000';
-  const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
+  const API_BASE_URL = 'http://127.0.0.1:3000';
+  // const API_BASE_URL = 'https://veniusdigital-backend.onrender.com';
   window.API_BASE_URL = API_BASE_URL;
 
   function getStoredToken() {
@@ -46,7 +46,7 @@
   function isAuthLoginRequest(error) {
     try {
       const url = String((error.config && error.config.url) || '');
-      return /\/auth\/login\b/.test(url);
+      return /\/auth\/(admin-)?login\b/.test(url);
     } catch (_) {
       return false;
     }

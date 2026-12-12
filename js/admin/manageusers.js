@@ -81,38 +81,6 @@
     setTimeout(() => box.remove(), 3200);
   }
 
-  async function guard() {
-    // Same as user dashboard: any valid session stays. No roles.
-    try {
-      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-      if (hasTok) {
-        try {
-          const headers = {};
-          const tok = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-          if (tok) headers.Authorization = 'Bearer ' + tok;
-          const r = await api('/auth/me', { headers });
-          if (r.ok) {
-            const u = await r.json();
-            try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
-          }
-        } catch (_) {}
-        return true;
-      }
-      const r = await api('/auth/me');
-      if (!r.ok) {
-        location.href = '/login.html';
-        return false;
-      }
-      const u = await r.json();
-      try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
-      return true;
-    } catch (_) {
-      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-      if (hasTok) return true;
-      location.href = '/login.html';
-      return false;
-    }
-  }
 
   function locateTable() {
     return document.querySelector('table tbody');
@@ -414,15 +382,12 @@
   document.addEventListener(
     'DOMContentLoaded',
     async () => {
-      if (await guard()) {
-        bind();
-            bindPagination();
-        normalizeAdminNavigation();
-
-        loadUsers().catch(e =>
-          toast(e.message, false)
-        );
-      }
+      // Exact same session gate as user dashboard.js
+      if (!(await requireAuthPage())) return;
+      bind();
+      bindPagination();
+      normalizeAdminNavigation();
+      loadUsers().catch(e => toast(e.message, false));
     }
   );
 })();
@@ -511,38 +476,6 @@
     setTimeout(() => box.remove(), 3200);
   }
 
-  async function guard() {
-    // Same as user dashboard: any valid session stays. No roles.
-    try {
-      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-      if (hasTok) {
-        try {
-          const headers = {};
-          const tok = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-          if (tok) headers.Authorization = 'Bearer ' + tok;
-          const r = await api('/auth/me', { headers });
-          if (r.ok) {
-            const u = await r.json();
-            try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
-          }
-        } catch (_) {}
-        return true;
-      }
-      const r = await api('/auth/me');
-      if (!r.ok) {
-        location.href = '/login.html';
-        return false;
-      }
-      const u = await r.json();
-      try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
-      return true;
-    } catch (_) {
-      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-      if (hasTok) return true;
-      location.href = '/login.html';
-      return false;
-    }
-  }
 
   function locateTable() {
     return document.querySelector('table tbody');
@@ -806,13 +739,10 @@
   document.addEventListener(
     'DOMContentLoaded',
     async () => {
-      if (await guard()) {
-        bind();
-
-        loadUsers().catch(e =>
-          toast(e.message, false)
-        );
-      }
+      // Exact same session gate as user dashboard.js
+      if (!(await requireAuthPage())) return;
+      bind();
+      loadUsers().catch(e => toast(e.message, false));
     }
   );
 })();
