@@ -807,16 +807,18 @@
           ? getCurrentUser()
           : null;
 
-        if (!me || !(me.isAdmin || String(me.role||'').toUpperCase()==='ADMIN')) {
-          const verified = await isLoggedIn();
-          const current = typeof getCurrentUser === 'function'
-            ? getCurrentUser()
-            : null;
-          if (!verified || !current || !(current.isAdmin || String(current.role||'').toUpperCase()==='ADMIN')) {
-            location.href = '/login.html';
-            return;
+        // Project-2 / iOS: trust token; do not bounce admin pages
+        try {
+          const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+          if (!hasTok) {
+            const verified = typeof isLoggedIn === 'function' ? await isLoggedIn() : false;
+            if (!verified) {
+              location.href = '/login.html';
+              return;
+            }
           }
-        }
+        } catch (_) {}
+
 
         if (!id) {
           location.href =

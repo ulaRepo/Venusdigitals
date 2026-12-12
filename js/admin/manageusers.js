@@ -82,28 +82,28 @@
   }
 
   async function guard() {
+    // Project-2 style: if a token exists, stay on the page (critical for iOS Safari).
     try {
-      const headers = {};
-      try {
-        const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-        if (t) headers.Authorization = 'Bearer ' + t;
-      } catch (_) {}
-      const r = await api('/auth/me', { headers });
-
+      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+      if (hasTok) {
+        try {
+          const headers = {};
+          const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+          if (t) headers.Authorization = 'Bearer ' + t;
+          const r = await api('/auth/me', { headers });
+          if (r.ok) {
+            const u = await r.json();
+            try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+          }
+        } catch (_) {}
+        return true;
+      }
+      const r = await api('/auth/me');
       if (!r.ok) {
-        // Do not bounce if we just logged in / still have a token
-        const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-        if (hasTok) return true;
         location.href = '/login.html';
         return false;
       }
-
       const u = await r.json();
-      const isAdmin = !!(u.isAdmin || String(u.role || '').toUpperCase() === 'ADMIN');
-      if (!isAdmin) {
-        location.href = '/user/dashboard.html';
-        return false;
-      }
       try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
       return true;
     } catch (_) {
@@ -512,28 +512,28 @@
   }
 
   async function guard() {
+    // Project-2 style: if a token exists, stay on the page (critical for iOS Safari).
     try {
-      const headers = {};
-      try {
-        const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-        if (t) headers.Authorization = 'Bearer ' + t;
-      } catch (_) {}
-      const r = await api('/auth/me', { headers });
-
+      const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+      if (hasTok) {
+        try {
+          const headers = {};
+          const t = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+          if (t) headers.Authorization = 'Bearer ' + t;
+          const r = await api('/auth/me', { headers });
+          if (r.ok) {
+            const u = await r.json();
+            try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+          }
+        } catch (_) {}
+        return true;
+      }
+      const r = await api('/auth/me');
       if (!r.ok) {
-        // Do not bounce if we just logged in / still have a token
-        const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
-        if (hasTok) return true;
         location.href = '/login.html';
         return false;
       }
-
       const u = await r.json();
-      const isAdmin = !!(u.isAdmin || String(u.role || '').toUpperCase() === 'ADMIN');
-      if (!isAdmin) {
-        location.href = '/user/dashboard.html';
-        return false;
-      }
       try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
       return true;
     } catch (_) {

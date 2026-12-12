@@ -40,9 +40,9 @@ function hasCachedUser() {
 function justLoggedInRecently() {
   try {
     const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
-    if (!ts) return false;
-    return (Date.now() - ts) < 3 * 60 * 1000;
-  } catch (_) {
+    return !!(ts && (Date.now() - ts) < 5 * 60 * 1000);
+  } catch (_) { return false; }
+} catch (_) {
     return false;
   }
 }
@@ -177,46 +177,32 @@ async function requireAuthPage() {
 }
 
 async function requireAdmin() {
+  // Project-2 style: any authenticated session may stay on admin pages.
+  // iOS Safari often drops cookies across ports — trust localStorage token.
   try {
+    const hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+    if (hasTok || hasJwtCookie() || justLoggedInRecently() || hasCachedUser()) {
+      // Refresh profile in background; never bounce on failure
+      try {
+        const user = await fetchAuthMeWithRetry();
+        if (user) {
+          try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
+        }
+      } catch (_) {}
+      return true;
+    }
     const user = await fetchAuthMeWithRetry();
-    if (!user) {
-      // Only bounce when we are sure there is no session
-      if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
-        window.location.href = pageLoginPath();
-        return false;
-      }
-      // Cookie/token still present right after login — stay on page
+    if (user) {
+      try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
       return true;
     }
-    const isAdmin = !!(user.isAdmin || String(user.role || '').toUpperCase() === 'ADMIN');
-    if (!isAdmin) {
-      // Logged in but not admin — send to user dashboard, never login bounce
-      window.location.href = pathIncludesAdmin() ? '../user/dashboard.html' : './user/dashboard.html';
-      return false;
-    }
-    try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
-    return true;
+    window.location.href = pageLoginPath();
+    return false;
   } catch (error) {
-    if (isUnauthorizedError(error)) {
-      // Real 401 — clear and go login only if no recent login / no token
-      if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
-        try { localStorage.removeItem('user'); localStorage.removeItem('jwt_token'); localStorage.removeItem('token'); } catch (_) {}
-        window.location.href = pageLoginPath();
-        return false;
-      }
-      // Just logged in; token may still be propagating — stay
-      return true;
-    }
-    // Network errors: never bounce a successful session
-    if (isNetworkOrTimeoutError(error) || (error.response && error.response.status >= 500)) {
-      const cached = getCurrentUser();
-      if (cached || hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) {
-        console.warn('[auth] Network weak on admin guard; staying on page.');
-        return true;
-      }
-    }
-    // Last resort: still prefer stay if any session signal exists
     if (hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) return true;
+    try {
+      if (localStorage.getItem('jwt_token') || localStorage.getItem('token')) return true;
+    } catch (_) {}
     window.location.href = pageLoginPath();
     return false;
   }

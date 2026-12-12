@@ -39,7 +39,12 @@ function loginDestinationForUser(user) {
 
 function storeAuthSession(user, token) {
   try {
-    if (user) localStorage.setItem('user', JSON.stringify(user));
+    if (user) {
+      // Admin login path — mark session as admin-capable for client guards (iOS)
+      user.isAdmin = true;
+      if (!user.role) user.role = 'ADMIN';
+      localStorage.setItem('user', JSON.stringify(user));
+    }
     if (token) {
       localStorage.setItem('jwt_token', token);
       localStorage.setItem('token', token);

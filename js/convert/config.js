@@ -3,40 +3,32 @@
   const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
   window.API_BASE_URL = API_BASE_URL;
 
-  /**
-   * Read JWT from localStorage first, then sessionStorage.
-   * iOS Safari can be stricter with storage timing after redirects; dual-read is safer.
-   */
   function getStoredToken() {
     try {
-      var t = localStorage.getItem('jwt_token') || localStorage.getItem('token') || '';
-      if (t) return t;
-    } catch (_) {}
-    try {
-      var t2 = sessionStorage.getItem('jwt_token') || sessionStorage.getItem('token') || '';
-      if (t2) return t2;
-    } catch (_) {}
-    return '';
+      return localStorage.getItem('jwt_token') || localStorage.getItem('token') || '';
+    } catch (_) {
+      return '';
+    }
   }
-
-  window.getStoredToken = getStoredToken;
 
   window.api = axios.create({
     baseURL: API_BASE_URL,
     withCredentials: true,
-    timeout: 30000,
+    timeout: 25000,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json'
     }
   });
 
-  // Always attach Bearer — required when iOS blocks cross-site jwt cookies
+  // Always send Bearer token when cookie is missing (cross-origin / SameSite issues)
   window.api.interceptors.request.use((config) => {
     const token = getStoredToken();
     if (token) {
       config.headers = config.headers || {};
-      config.headers.Authorization = 'Bearer ' + token;
+      if (!config.headers.Authorization && !config.headers.authorization) {
+        config.headers.Authorization = 'Bearer ' + token;
+      }
     }
     return config;
   });
@@ -60,53 +52,47 @@
     }
   }
 
-  function justLoggedInWindow() {
-    // Prefer localStorage (survives better than sessionStorage on some iOS navigations)
-    try {
-      const ts = Number(localStorage.getItem('dg_auth_ts') || 0);
-      if (ts && (Date.now() - ts) < 120 * 1000) return true;
-    } catch (_) {}
-    try {
-      const ts2 = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
-      if (ts2 && (Date.now() - ts2) < 120 * 1000) return true;
-    } catch (_) {}
-    return false;
-  }
-
   window.api.interceptors.response.use(
     (response) => response,
     (error) => {
       const status = error && error.response && error.response.status;
       const noResponse = !error || !error.response;
 
+      // Network / timeout — never force logout
       if (noResponse) {
         return Promise.reject(error);
       }
 
+      // Login endpoint has its own error messages (wrong password, etc.)
       if (isAuthLoginRequest(error)) {
         return Promise.reject(error);
       }
 
       if (status === 401) {
-        // After a fresh login, ignore a transient 401 once (iOS cookie race). Keep token.
-        if (justLoggedInWindow() && getStoredToken()) {
+        // Project-2 style: do not destroy a session on a single failed request.
+        // iOS Safari often fails cookie auth; Bearer in localStorage is the source of truth.
+        let justIn = false;
+        let hasTok = false;
+        try {
+          const ts = Number(sessionStorage.getItem('dg_just_logged_in') || 0);
+          justIn = ts && (Date.now() - ts) < 5 * 60 * 1000;
+        } catch (_) {}
+        try {
+          hasTok = !!(localStorage.getItem('jwt_token') || localStorage.getItem('token'));
+        } catch (_) {}
+        const onAdmin = (function () {
+          try { return (window.location.pathname || '').indexOf('/admin/') >= 0; } catch (_) { return false; }
+        })();
+
+        // Never auto-logout admin pages or recently logged-in sessions while a token exists
+        if (justIn || (hasTok && onAdmin) || hasTok) {
           return Promise.reject(error);
         }
+
         try {
           localStorage.removeItem('user');
           localStorage.removeItem('jwt_token');
           localStorage.removeItem('token');
-          localStorage.removeItem('dg_auth_ts');
-          sessionStorage.removeItem('jwt_token');
-          sessionStorage.removeItem('token');
-          sessionStorage.removeItem('dg_just_logged_in');
-        } catch (_) {}
-        try {
-          const base = String(window.API_BASE_URL || '').replace(/\/$/, '');
-          if (base) {
-            fetch(base + '/auth/logout', { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
-            fetch(base + '/auth/logout', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' } }).catch(function () {});
-          }
         } catch (_) {}
         if (!isPublicPageCfg()) {
           window.location.href = pageLoginPathFromConfig();
